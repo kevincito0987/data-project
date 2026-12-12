@@ -1,0 +1,58 @@
+services:
+  data-analytics:
+    build:
+      context: .
+      dockerfile: .devcontainer/Dockerfile
+    container_name: primeor-data-dev
+    volumes:
+      - .:/workspaces/data-project:cached
+      - vscode-server:/home/vscode/.vscode-server
+      - pip-cache:/home/vscode/.cache/pip
+    working_dir: /workspaces/primeor-data-analytics
+    command: sleep infinity
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      TZ: ${TZ:-America/Bogota}
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_NAME: ${MYSQL_DATABASE:-primeor_ecommerce_dw}
+      DB_USER: ${MYSQL_USER:-primeor_user}
+      DB_PASSWORD: ${MYSQL_PASSWORD:-PrimeorPass123!}
+    user: vscode
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    depends_on:
+      mysql:
+        condition: service_healthy
+
+  mysql:
+    image: mysql:8.0
+    container_name: primeor-mysql-db
+    restart: unless-stopped
+    ports:
+      - "3306:3306"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-RootPass123!}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-primeor_ecommerce_dw}
+      MYSQL_USER: ${MYSQL_USER:-primeor_user}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-PrimeorPass123!}
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -u root -p\"$${MYSQL_ROOT_PASSWORD:-RootPass123!}\""]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+volumes:
+  vscode-server:
+  pip-cache:
+  mysql-data:
