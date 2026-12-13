@@ -1368,8 +1368,7 @@
 									},
 									"name": "order_code",
 									"type": "VARCHAR",
-									"length": "64",
-									"unique": true
+									"length": "64"
 								},
 								{
 									"_type": "ERDColumn",

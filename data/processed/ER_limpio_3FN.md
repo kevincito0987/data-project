@@ -4,17 +4,17 @@ Documentación técnica del modelo de datos relacional normalizado en **Tercera 
 
 ## 🧠 Explicación Concreta y Detallada del Modelo ER (3FN)
 
-Para cumplir con **3FN** y asegurar integridad referencial y rendimiento óptimo en **MySQL 8.0**, cada tabla representa una única entidad o relación bien definida y cada atributo no clave depende exclusivamente de su clave primaria (`id`):
+Para cumplir con **3FN** y asegurar integridad referencial y rendimiento óptimo en **MySQL 8.0**, cada tabla representa una única entidad o relación bien definida y cada atributo no clave depende exclusivamente de la clave primaria (`id`):
 
-1. **Claves primarias surrogadas con `AUTO_INCREMENT` (`id`):** Cada entidad (`customers`, `locations`, `products`, `orders`, `order_items`) emplea un identificador entero autoincremental (`INT AUTO_INCREMENT PRIMARY KEY`) generado automáticamente por el motor SQL al poblar desde el dataset limpio.
+1. **Claves primarias surrogadas con `AUTO_INCREMENT` (`id`):** Cada entidad (`customers`, `locations`, `products`, `orders`, `order_items`) emplea un identificador entero autoincremental (`INT AUTO_INCREMENT PRIMARY KEY`) generado automáticamente por el motor SQL al poblar desde el dataset limpio. En `orders`, `id` es el identificador único interno del pedido al que apunta `order_items.order_id` (`FK`), mientras que `order_code` se mantiene como código de negocio indexado sin restricción `UNIQUE` individual para permitir pedidos distintos que reutilizan el mismo código en el origen.
 
-2. **Restricciones `UNIQUE` en llaves naturales:** Se definen índices únicos compuestos o simples sobre las combinaciones de negocio (`(customer_name, segment)`, `(market, region, country, state)`, `(product_sku, product_name)`, `order_code`) para garantizar idempotencia en el ETL y evitar duplicación de registros maestros.
+2. **Restricciones `UNIQUE` en llaves naturales:** Se definen índices únicos compuestos o simples sobre las combinaciones de negocio (`(customer_name, segment)`, `(market, region, country, state)`, `(product_sku, product_name)`) para garantizar idempotencia en el ETL y evitar duplicación de registros maestros.
 
-3. **Índices explícitos en claves foráneas (`FK`):** Todas las columnas referenciales (`orders.customer_id`, `orders.location_id`, `order_items.order_id`, `order_items.product_id`) cuentan con restricciones `FOREIGN KEY` e índices dedicados (`INDEX`) para acelerar los `JOIN` analíticos.
+3. **Índices explícitos en claves foráneas (`FK`) y códigos:** Todas las columnas referenciales (`orders.customer_id`, `orders.location_id`, `order_items.order_id`, `order_items.product_id`) cuentan con restricciones `FOREIGN KEY` e índices dedicados (`INDEX`), además de `INDEX idx_orders_code (order_code)` para búsquedas rápidas por código de pedido.
 
 4. **Separación de clientes, ubicaciones y catálogo (`customers`, `locations`, `products`):** Los datos descriptivos de cliente, geografía y producto se aíslan en tablas maestras independientes, eliminando dependencias transitivas y repetición de cadenas en cada línea de pedido.
 
-5. **Cabecera de pedido y detalle de ítems (`orders` y `order_items`):** `orders` agrupa los atributos propios de la orden (`order_code`, `order_date`, `ship_date`, `ship_mode`, `order_priority`, `order_year`), mientras `order_items` almacena cada línea transaccional (`sales` como `DECIMAL(12,2)`, `quantity`, `discount`, `profit`, `shipping_cost`).
+5. **Cabecera de pedido y detalle de ítems (`orders` y `order_items`):** `orders` agrupa los atributos propios de la orden (`order_code`, `order_date`, `ship_date`, `ship_mode`, `order_priority`, `order_year`) vinculando al cliente y a la ubicación, mientras `order_items` almacena cada línea transaccional (`sales` como `DECIMAL(12,2)`, `quantity`, `discount`, `profit`, `shipping_cost`) referenciando a `orders.id` y `products.id`.
 
 ## 📊 Documentación Completa de Tablas, Campos y Relaciones
 
@@ -90,14 +90,14 @@ Para cumplir con **3FN** y asegurar integridad referencial y rendimiento óptimo
 - **Nombre:** `orders`
 - **Descripción:** Almacena la cabecera de cada pedido (`order_code`, fechas normalizadas, modo de envío, prioridad y año), vinculada a un cliente y una ubicación.
 - **Uso en el sistema:** Permite contabilizar órdenes (`Total Orders`), analizar tendencias temporales (`Monthly Sales Trend`) y evaluar el uso de modos de envío (`Ship Mode`) y prioridades.
-- **Restricciones e Índices:** `PRIMARY KEY (id)`, `UNIQUE KEY uq_orders_code (order_code)`, `INDEX idx_orders_customer_id (customer_id)`, `INDEX idx_orders_location_id (location_id)`, `INDEX idx_orders_date (order_date)`.
+- **Restricciones e Índices:** `PRIMARY KEY (id)`, `INDEX idx_orders_code (order_code)`, `INDEX idx_orders_customer_id (customer_id)`, `INDEX idx_orders_location_id (location_id)`, `INDEX idx_orders_date (order_date)`.
 
 #### Campos de `orders`
 
 | Campo | Tipo de dato | Descripción |
 | ----- | ----- | ----- |
-| `id` | `INT AUTO_INCREMENT` (PK) | Identificador único autoincremental interno del pedido. |
-| `order_code` | `VARCHAR(64)` (UNIQUE, NOT NULL) | Código de negocio del pedido proveniente de `order_id` en el dataset original. |
+| `id` | `INT AUTO_INCREMENT` (PK) | Identificador único autoincremental interno del pedido (referenciado por `order_items.order_id`). |
+| `order_code` | `VARCHAR(64)` (NOT NULL) | Código de negocio del pedido proveniente de `order_id` en el dataset original (sin `UNIQUE` individual). |
 | `customer_id` | `INT` (FK -> `customers.id`, NOT NULL) | Cliente asociado al pedido. |
 | `location_id` | `INT` (FK -> `locations.id`, NOT NULL) | Ubicación geográfica asociada al pedido. |
 | `order_date` | `DATE` (NOT NULL) | Fecha del pedido estandarizada a formato `DATE` (`YYYY-MM-DD`). |
@@ -132,7 +132,7 @@ Para cumplir con **3FN** y asegurar integridad referencial y rendimiento óptimo
 | Campo | Tipo de dato | Descripción |
 | ----- | ----- | ----- |
 | `id` | `INT AUTO_INCREMENT` (PK) | Identificador único autoincremental de la línea de pedido. |
-| `order_id` | `INT` (FK -> `orders.id`, NOT NULL) | Pedido al que pertenece esta línea. |
+| `order_id` | `INT` (FK -> `orders.id`, NOT NULL) | Identificador único interno del pedido (`orders.id`) al que pertenece esta línea. |
 | `product_id` | `INT` (FK -> `products.id`, NOT NULL) | Producto incluido en esta línea. |
 | `sales` | `DECIMAL(12,2)` (NOT NULL) | Monto de venta numérico limpio (sin comas de texto). |
 | `quantity` | `INT` (NOT NULL) | Cantidad de unidades vendidas. |
