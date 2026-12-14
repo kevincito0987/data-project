@@ -1,0 +1,20 @@
+-- KPIs principales (Página 1: Executive Overview)
+Total Sales = SUM('dataset_cleaned'[sales])
+
+Total Profit = SUM('dataset_cleaned'[profit])
+
+Total Orders = DISTINCTCOUNT('dataset_cleaned'[order_id])
+
+Average Discount = AVERAGE('dataset_cleaned'[discount])
+
+-- Métricas complementarias para análisis y tooltips
+Total Quantity = SUM('dataset_cleaned'[quantity])
+
+Total Shipping Cost = SUM('dataset_cleaned'[shipping_cost])
+
+Profit Margin % =
+DIVIDE(
+    [Total Profit],
+    [Total Sales],
+    0
+)
